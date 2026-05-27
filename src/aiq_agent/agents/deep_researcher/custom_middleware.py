@@ -181,6 +181,16 @@ class ToolNameSanitizationMiddleware(AgentMiddleware):
                 logger.info("Mapped tool name: '%s' -> '%s'", name, mapped)
                 return mapped
 
+        # 4. Map base NAT function names to the single configured instance.
+        # Ensemble configs suffix tool names (for example planner_agent_a), while
+        # model prompts or provider adapters may still emit the base name.
+        suffixed_matches = sorted(
+            tool_name for tool_name in self.valid_tool_names if tool_name.startswith(f"{name}_")
+        )
+        if len(suffixed_matches) == 1:
+            logger.info("Mapped base tool name: '%s' -> '%s'", name, suffixed_matches[0])
+            return suffixed_matches[0]
+
         return name
 
     def _sanitize_tool_args(self, tool_name: str, args: dict) -> dict:

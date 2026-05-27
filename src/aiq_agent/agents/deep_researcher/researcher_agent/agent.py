@@ -27,6 +27,7 @@ from typing import Any
 from deepagents.middleware.subagents import SubAgentMiddleware
 from langchain.agents import create_agent
 from langchain.agents.middleware import ModelRetryMiddleware
+from langchain.agents.middleware import TodoListMiddleware
 from langchain.agents.middleware import ToolCallLimitMiddleware
 from langchain_core.messages import HumanMessage
 from langchain_core.tools import BaseTool
@@ -230,6 +231,7 @@ class ResearcherAgentImpl:
 
         # Sub-agent default middleware
         subagent_middleware = [
+            TodoListMiddleware(),
             EmptyContentFixMiddleware(),
             ToolNameSanitizationMiddleware(valid_tool_names=[t.name for t in self.all_tools] + _MIDDLEWARE_TOOL_NAMES),
             TodoSanitizationMiddleware(),
@@ -240,6 +242,7 @@ class ResearcherAgentImpl:
         # Coordinator middleware
         valid_subagent_types = {name for name, _, _ in specialist_configs}
         coordinator_middleware = [
+            TodoListMiddleware(),
             EmptyContentFixMiddleware(),
             ToolNameSanitizationMiddleware(
                 valid_tool_names=[t.name for t in [think]] + _MIDDLEWARE_TOOL_NAMES + ["task"],

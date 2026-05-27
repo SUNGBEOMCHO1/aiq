@@ -61,6 +61,19 @@ _MIDDLEWARE_TOOL_NAMES = ["write_todos"]
 # Tool call budget for orchestrator
 _ORCHESTRATOR_TOOL_BUDGET = 24
 
+
+def _configured_tool_name(tools: Sequence[BaseTool], base_name: str) -> str:
+    """Return the configured tool instance for a base NAT function name."""
+    exact = [tool.name for tool in tools if tool.name == base_name]
+    if exact:
+        return exact[0]
+
+    suffixed = sorted(tool.name for tool in tools if tool.name.startswith(f"{base_name}_"))
+    if len(suffixed) == 1:
+        return suffixed[0]
+
+    return base_name
+
 REPORT_REWRITER_PROMPT = """\
 You are a senior research editor. You receive:
 1. The user's original research request
@@ -203,7 +216,11 @@ class DeepResearcherAgent:
             ToolNameSanitizationMiddleware(valid_tool_names=valid_tool_names),
             TodoSanitizationMiddleware(),
             ToolCallBudgetMiddleware(max_tool_calls=_ORCHESTRATOR_TOOL_BUDGET),
-            ToolCallLimitMiddleware(tool_name="researcher_agent", run_limit=8, exit_behavior="continue"),
+            ToolCallLimitMiddleware(
+                tool_name=_configured_tool_name(self.tools, "researcher_agent"),
+                run_limit=8,
+                exit_behavior="continue",
+            ),
             ReportValidationMiddleware(min_length=5000, min_sections=2, max_retries=5),
             # RewriterMiddleware: refine report against researcher briefs (opt-in via config)
             *(
@@ -211,7 +228,10 @@ class DeepResearcherAgent:
                     RewriterMiddleware(
                         model=self.rewriter_llm,
                         prompt=REPORT_REWRITER_PROMPT,
-                        tool_names=["researcher_agent", "planner_agent"],
+                        tool_names=[
+                            _configured_tool_name(self.tools, "researcher_agent"),
+                            _configured_tool_name(self.tools, "planner_agent"),
+                        ],
                     )
                 ]
                 if self.rewriter_llm
@@ -248,6 +268,8 @@ class DeepResearcherAgent:
             self._prompts["orchestrator"],
             current_datetime=datetime.now().strftime("%Y-%m-%d"),
             clarifier_result=state.clarifier_result,
+            planner_tool_name=_configured_tool_name(self.tools, "planner_agent"),
+            researcher_tool_name=_configured_tool_name(self.tools, "researcher_agent"),
         )
         return create_agent(
             model=self.llm_provider.get(LLMRole.ORCHESTRATOR),
