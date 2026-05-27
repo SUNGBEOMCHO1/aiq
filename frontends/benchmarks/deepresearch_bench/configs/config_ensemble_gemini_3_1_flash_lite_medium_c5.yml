@@ -30,6 +30,8 @@ functions:
     _type: tavily_web_search
     max_results: 2
     advanced_search: true
+    include_raw_content: markdown
+    max_raw_content_chars: 2500
 
   # --- Pipeline A (Tavily) ---
   planner_agent_a:

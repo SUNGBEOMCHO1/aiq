@@ -15,6 +15,7 @@
 
 import asyncio
 import os
+from typing import Literal
 
 from pydantic import Field
 from pydantic import SecretStr
@@ -36,6 +37,14 @@ class TavilyWebSearchToolConfig(FunctionBaseConfig, name="tavily_web_search"):
     api_key: SecretStr | None = Field(default=None, description="The API key for the Tavily service")
     max_retries: int = Field(default=3, description="Maximum number of retries for the search request")
     advanced_search: bool = Field(default=True, description="Whether to use advanced search")
+    include_raw_content: bool | Literal["markdown", "text"] | None = Field(
+        default=None,
+        description="Whether to include Tavily raw page content in search results",
+    )
+    max_raw_content_chars: int = Field(
+        default=2500,
+        description="Maximum raw_content characters to include per Tavily result; <=0 disables raw content formatting",
+    )
 
 
 @register_function(config_type=TavilyWebSearchToolConfig)
@@ -62,6 +71,7 @@ async def tavily_web_search(tool_config: TavilyWebSearchToolConfig, builder: Bui
             max_results=tool_config.max_results,
             search_depth="advanced" if tool_config.advanced_search else "basic",
             include_answer=tool_config.include_answer,
+            include_raw_content=tool_config.include_raw_content,
         )
 
         for attempt in range(tool_config.max_retries):
@@ -87,12 +97,8 @@ async def tavily_web_search(tool_config: TavilyWebSearchToolConfig, builder: Bui
                     answer_text = f"<Answer>\n{search_docs['answer']}\n</Answer>\n\n---\n\n"
 
                 web_search_results = "\n\n---\n\n".join(
-                    [
-                        f'<Document href="{doc["url"]}">\n'
-                        f"<title>\n{doc.get('title')}\n</title>\n"
-                        f"{doc['content']}\n</Document>"
-                        for doc in search_docs["results"]
-                    ]
+                    _format_tavily_document(doc, tool_config.max_raw_content_chars)
+                    for doc in search_docs["results"]
                 )
                 combined = answer_text + web_search_results
                 return combined if combined else "Search returned no results"
@@ -104,4 +110,20 @@ async def tavily_web_search(tool_config: TavilyWebSearchToolConfig, builder: Bui
     yield FunctionInfo.from_fn(
         _tavily_web_search,
         description=_tavily_web_search.__doc__,
+    )
+
+
+def _format_tavily_document(doc: dict, max_raw_content_chars: int) -> str:
+    raw_content = str(doc.get("raw_content") or "").strip()
+    raw_section = ""
+    if raw_content and max_raw_content_chars > 0:
+        if len(raw_content) > max_raw_content_chars:
+            raw_content = raw_content[:max_raw_content_chars].rstrip() + "\n...[truncated]"
+        raw_section = f"\n<raw_content>\n{raw_content}\n</raw_content>"
+
+    return (
+        f'<Document href="{doc["url"]}">\n'
+        f"<title>\n{doc.get('title')}\n</title>\n"
+        f"{doc.get('content', '')}"
+        f"{raw_section}\n</Document>"
     )
