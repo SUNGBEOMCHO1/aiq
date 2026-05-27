@@ -27,7 +27,6 @@ from typing import Any
 from deepagents.middleware.subagents import SubAgentMiddleware
 from langchain.agents import create_agent
 from langchain.agents.middleware import ModelRetryMiddleware
-from langchain.agents.middleware import TodoListMiddleware
 from langchain_core.messages import HumanMessage
 from langchain_core.tools import BaseTool
 from langchain_core.tools import tool
@@ -152,7 +151,6 @@ class PlannerAgentImpl:
 
         # Sub-agent default middleware (applied by SubAgentMiddleware to SubAgent dicts)
         subagent_middleware = [
-            TodoListMiddleware(),
             EmptyContentFixMiddleware(),
             ToolNameSanitizationMiddleware(valid_tool_names=[t.name for t in self.all_tools] + _MIDDLEWARE_TOOL_NAMES),
             TodoSanitizationMiddleware(),
@@ -162,7 +160,6 @@ class PlannerAgentImpl:
 
         # Coordinator middleware
         coordinator_middleware = [
-            TodoListMiddleware(),
             EmptyContentFixMiddleware(),
             ToolNameSanitizationMiddleware(
                 valid_tool_names=[t.name for t in [think]] + _MIDDLEWARE_TOOL_NAMES + ["task"],

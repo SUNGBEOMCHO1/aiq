@@ -9,7 +9,7 @@ Current date: {{ current_datetime }}
 - Web search results are returned DIRECTLY in the tool response text. They are NOT saved to files anywhere.
 - Use ONLY the exact tool names listed below. Do NOT append suffixes, channels, or modifiers to tool names.
 - Do NOT use tools named "find", "open_file", "search", or "find_file" - they do not exist.
-- Available tools: {% for tool in tools %}{{ tool.name }}{% if not loop.last %}, {% endif %}{% endfor %}, write_todos
+- Available tools: {% for tool in tools %}{{ tool.name }}{% if not loop.last %}, {% endif %}{% endfor %}
 
 ### STOP — Read These Before Every Search Call
 
