@@ -1,0 +1,108 @@
+# Ensemble Deep Research Bench -- Gemini 3.1 Flash Lite medium
+# Runs two independent deep_research_agent instances in parallel, merges their reports.
+# Note: Gemini API does not expose gemini-3.5-flash-lite; this uses the closest
+# official Flash Lite model that accepts reasoning_effort through LiteLLM.
+
+general:
+  telemetry:
+    logging:
+      console:
+        _type: console
+        level: WARNING
+  use_uvloop: true
+
+llms:
+  gemini_flash_lite:
+    _type: litellm
+    model_name: "gemini/gemini-3.1-flash-lite"
+    api_key: ${GEMINI_API_KEY}
+    temperature: 0
+    reasoning_effort: "medium"
+
+functions:
+  # --- Search tools ---
+  paper_search_tool:
+    _type: paper_search
+    max_results: 5
+    serper_api_key: ${SERPER_API_KEY}
+
+  advanced_web_search_tool:
+    _type: tavily_web_search
+    max_results: 2
+    advanced_search: true
+
+  # --- Pipeline A (Tavily) ---
+  planner_agent_a:
+    _type: planner_agent
+    llm: gemini_flash_lite
+    tools:
+      - paper_search_tool
+      - advanced_web_search_tool
+    timeout: 3600
+
+  researcher_agent_a:
+    _type: researcher_agent
+    llm: gemini_flash_lite
+    rewriter_llm: gemini_flash_lite
+    tools:
+      - paper_search_tool
+      - advanced_web_search_tool
+    timeout: 7200
+
+  deep_research_agent_a:
+    _type: deep_research_agent
+    orchestrator_llm: gemini_flash_lite
+    rewriter_llm: gemini_flash_lite
+    max_loops: 2
+    timeout: 12000
+    tools:
+      - planner_agent_a
+      - researcher_agent_a
+
+  # --- Pipeline B (Tavily) ---
+  planner_agent_b:
+    _type: planner_agent
+    llm: gemini_flash_lite
+    tools:
+      - paper_search_tool
+      - advanced_web_search_tool
+    timeout: 3600
+
+  researcher_agent_b:
+    _type: researcher_agent
+    llm: gemini_flash_lite
+    rewriter_llm: gemini_flash_lite
+    tools:
+      - paper_search_tool
+      - advanced_web_search_tool
+    timeout: 7200
+
+  deep_research_agent_b:
+    _type: deep_research_agent
+    orchestrator_llm: gemini_flash_lite
+    rewriter_llm: gemini_flash_lite
+    max_loops: 2
+    timeout: 12000
+    tools:
+      - planner_agent_b
+      - researcher_agent_b
+
+workflow:
+  _type: ensemble_research_workflow
+  agents:
+    - deep_research_agent_a
+    - deep_research_agent_b
+  merger_llm: gemini_flash_lite
+
+eval:
+  general:
+    workflow_alias: "aiq-deepresearcher-ensemble-gemini-3.1-flash-lite-medium-c5"
+    output_dir: frontends/benchmarks/deepresearch_bench/results/drb-ensemble-gemini-3.1-flash-lite-medium-c5
+    max_concurrency: 5
+    dataset:
+      _type: json
+      file_path: frontends/benchmarks/deepresearch_bench/data/drb_full_dataset.json
+      structure:
+        question_key: question
+        answer_key: expected_output
+        generated_answer_key: generated_answer

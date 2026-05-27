@@ -30,6 +30,42 @@ from langchain_core.messages import ToolMessage
 logger = logging.getLogger(__name__)
 
 
+def _copy_ai_message_with_tool_calls(msg: AIMessage, tool_calls: list[dict]) -> AIMessage:
+    """Copy an AIMessage while preserving provider metadata such as Gemini thought signatures."""
+    additional_kwargs = dict(msg.additional_kwargs or {})
+    raw_tool_calls = additional_kwargs.get("tool_calls")
+    if isinstance(raw_tool_calls, list):
+        synced_raw_tool_calls = []
+        for index, raw_tool_call in enumerate(raw_tool_calls):
+            if not isinstance(raw_tool_call, dict) or index >= len(tool_calls):
+                synced_raw_tool_calls.append(raw_tool_call)
+                continue
+            tool_call = tool_calls[index]
+            copied_raw = dict(raw_tool_call)
+            raw_function = copied_raw.get("function")
+            if isinstance(raw_function, dict):
+                copied_raw["function"] = {
+                    **raw_function,
+                    "name": tool_call.get("name", raw_function.get("name")),
+                    "arguments": json.dumps(tool_call.get("args", {}), ensure_ascii=False),
+                }
+            if tool_call.get("id"):
+                copied_raw["id"] = tool_call["id"]
+            synced_raw_tool_calls.append(copied_raw)
+        additional_kwargs["tool_calls"] = synced_raw_tool_calls
+
+    return AIMessage(
+        content=msg.content,
+        additional_kwargs=additional_kwargs,
+        response_metadata=dict(msg.response_metadata or {}),
+        tool_calls=tool_calls,
+        invalid_tool_calls=list(msg.invalid_tool_calls or []),
+        usage_metadata=msg.usage_metadata,
+        id=msg.id,
+        name=msg.name,
+    )
+
+
 class EmptyContentFixMiddleware(AgentMiddleware):
     """
     Middleware that fixes empty ToolMessage content.
@@ -229,11 +265,7 @@ class ToolNameSanitizationMiddleware(AgentMiddleware):
                     sanitized_name = self._sanitize_tool_name(tc["name"])
                     sanitized_args = self._sanitize_tool_args(sanitized_name, tc["args"])
                     new_tool_calls.append({**tc, "name": sanitized_name, "args": sanitized_args})
-                new_msg = AIMessage(
-                    content=msg.content,
-                    tool_calls=new_tool_calls,
-                    id=msg.id,
-                )
+                new_msg = _copy_ai_message_with_tool_calls(msg, new_tool_calls)
                 new_result.append(new_msg)
             else:
                 new_result.append(msg)
@@ -329,7 +361,7 @@ class TodoSanitizationMiddleware(AgentMiddleware):
                         new_tool_calls.append({**tc, "args": self._sanitize_todos_args(tc["args"])})
                     else:
                         new_tool_calls.append(tc)
-                new_msg = AIMessage(content=msg.content, tool_calls=new_tool_calls, id=msg.id)
+                new_msg = _copy_ai_message_with_tool_calls(msg, new_tool_calls)
                 new_result.append(new_msg)
             else:
                 new_result.append(msg)
