@@ -60,10 +60,40 @@ _MIDDLEWARE_TOOL_NAMES = ["write_todos"]
 
 # Tool call budget for orchestrator
 _ORCHESTRATOR_TOOL_BUDGET = 24
+_ORCHESTRATOR_BASE_TOOL_NAMES = ("planner_agent", "researcher_agent")
+
+
+def _orchestrator_tools_with_base_names(tools: Sequence[BaseTool]) -> list[BaseTool]:
+    """Expose each orchestrator-local planner/researcher tool under its base name.
+
+    Ensemble configs register tools as planner_agent_a/planner_agent_b and
+    researcher_agent_a/researcher_agent_b. Each orchestrator only receives one
+    planner and one researcher, so presenting them as planner_agent and
+    researcher_agent keeps the model-facing schema aligned with the prompt.
+    """
+    alias_by_name: dict[str, str] = {}
+    for base_name in _ORCHESTRATOR_BASE_TOOL_NAMES:
+        matches = [
+            tool
+            for tool in tools
+            if tool.name == base_name or tool.name.startswith(f"{base_name}_")
+        ]
+        if len(matches) == 1:
+            alias_by_name[matches[0].name] = base_name
+
+    aliased_tools: list[BaseTool] = []
+    for tool in tools:
+        alias = alias_by_name.get(tool.name)
+        if alias and alias != tool.name:
+            aliased_tools.append(tool.model_copy(update={"name": alias}))
+        else:
+            aliased_tools.append(tool)
+
+    return aliased_tools
 
 
 def _configured_tool_name(tools: Sequence[BaseTool], base_name: str) -> str:
-    """Return the configured tool instance for a base NAT function name."""
+    """Return the model-facing tool name for an orchestrator NAT function."""
     exact = [tool.name for tool in tools if tool.name == base_name]
     if exact:
         return exact[0]
@@ -185,7 +215,7 @@ class DeepResearcherAgent:
         """
         self.llm_provider = llm_provider
         self.rewriter_llm = rewriter_llm
-        self.tools = list(tools) if tools else []
+        self.tools = _orchestrator_tools_with_base_names(list(tools) if tools else [])
         self.max_loops = max_loops
         self.verbose = verbose
         self.callbacks = callbacks or []

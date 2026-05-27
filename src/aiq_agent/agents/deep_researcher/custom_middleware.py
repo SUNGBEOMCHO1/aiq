@@ -125,6 +125,7 @@ _TOOL_NAME_ALIASES: dict[str, str] = {
     "todos": "write_todos",
     "tink": "think",
 }
+_ORCHESTRATOR_BASE_TOOL_NAMES = ("planner_agent", "researcher_agent")
 
 
 class ToolNameSanitizationMiddleware(AgentMiddleware):
@@ -190,6 +191,13 @@ class ToolNameSanitizationMiddleware(AgentMiddleware):
         if len(suffixed_matches) == 1:
             logger.info("Mapped base tool name: '%s' -> '%s'", name, suffixed_matches[0])
             return suffixed_matches[0]
+
+        # 5. Map ensemble-suffixed orchestrator tools back to their base aliases
+        # when the model-facing schema exposes planner_agent/researcher_agent.
+        for base_name in _ORCHESTRATOR_BASE_TOOL_NAMES:
+            if name.startswith(f"{base_name}_") and base_name in self.valid_tool_names:
+                logger.info("Mapped suffixed tool name: '%s' -> '%s'", name, base_name)
+                return base_name
 
         return name
 
