@@ -42,8 +42,12 @@ class TavilyWebSearchToolConfig(FunctionBaseConfig, name="tavily_web_search"):
         description="Whether to include Tavily raw page content in search results",
     )
     max_raw_content_chars: int = Field(
-        default=2500,
+        default=800,
         description="Maximum raw_content characters to include per Tavily result; <=0 disables raw content formatting",
+    )
+    raw_content_top_k: int = Field(
+        default=1,
+        description="Number of top Tavily results that should include raw_content",
     )
 
 
@@ -97,8 +101,11 @@ async def tavily_web_search(tool_config: TavilyWebSearchToolConfig, builder: Bui
                     answer_text = f"<Answer>\n{search_docs['answer']}\n</Answer>\n\n---\n\n"
 
                 web_search_results = "\n\n---\n\n".join(
-                    _format_tavily_document(doc, tool_config.max_raw_content_chars)
-                    for doc in search_docs["results"]
+                    _format_tavily_document(
+                        doc,
+                        tool_config.max_raw_content_chars if index < tool_config.raw_content_top_k else 0,
+                    )
+                    for index, doc in enumerate(search_docs["results"])
                 )
                 combined = answer_text + web_search_results
                 return combined if combined else "Search returned no results"
