@@ -14,7 +14,6 @@
 # limitations under the License.
 
 import asyncio
-import os
 
 from pydantic import Field
 from pydantic import SecretStr
@@ -23,6 +22,9 @@ from nat.builder.builder import Builder
 from nat.builder.function_info import FunctionInfo
 from nat.cli.register_workflow import register_function
 from nat.data_models.function import FunctionBaseConfig
+
+from .key_rotation import get_api_key_rotator
+from .key_rotation import resolve_api_keys
 
 
 class TavilyWebSearchToolConfig(FunctionBaseConfig, name="tavily_web_search"):
@@ -42,8 +44,18 @@ class TavilyWebSearchToolConfig(FunctionBaseConfig, name="tavily_web_search"):
 async def tavily_web_search(tool_config: TavilyWebSearchToolConfig, builder: Builder):
     from langchain_tavily import TavilySearch
 
-    if not os.environ.get("TAVILY_API_KEY") and tool_config.api_key:
-        os.environ["TAVILY_API_KEY"] = tool_config.api_key.get_secret_value()
+    tavily_keys = resolve_api_keys(
+        "TAVILY_API_KEY",
+        list_env="TAVILY_API_KEYS",
+        indexed_env_prefix="TAVILY_API_KEY_",
+        fallback=tool_config.api_key.get_secret_value() if tool_config.api_key else None,
+    )
+    if not tavily_keys:
+        raise ValueError(
+            "Tavily API key not found. Set TAVILY_API_KEY, TAVILY_API_KEYS, "
+            "TAVILY_API_KEY_1/TAVILY_API_KEY_2, or api_key config."
+        )
+    tavily_key_rotator = get_api_key_rotator("tavily", tavily_keys)
 
     async def _tavily_web_search(query: str) -> str:
         """Retrieves relevant contexts from web search (using Tavily) for the given query.
@@ -58,14 +70,14 @@ async def tavily_web_search(tool_config: TavilyWebSearchToolConfig, builder: Bui
         if len(query) > 400:
             query = query[:397] + "..."
 
-        tavily_search = TavilySearch(
-            max_results=tool_config.max_results,
-            search_depth="advanced" if tool_config.advanced_search else "basic",
-            include_answer=tool_config.include_answer,
-        )
-
         for attempt in range(tool_config.max_retries):
             try:
+                tavily_search = TavilySearch(
+                    max_results=tool_config.max_results,
+                    search_depth="advanced" if tool_config.advanced_search else "basic",
+                    include_answer=tool_config.include_answer,
+                    tavily_api_key=tavily_key_rotator.next(),
+                )
                 search_docs = await tavily_search.ainvoke({"query": query})
 
                 # Handle cases where response is not a dict (e.g., error string from API)

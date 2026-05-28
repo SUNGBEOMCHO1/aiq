@@ -96,6 +96,14 @@ Set the keys in `deploy/.env`:
 2. Navigate to your dashboard
 3. Generate an API key
 
+To spread usage across multiple Tavily keys, set any combination of:
+
+- `TAVILY_API_KEYS=key1,key2,key3`
+- `TAVILY_API_KEY_1=key1`, `TAVILY_API_KEY_2=key2`
+- `TAVILY_API_KEY=key1`
+
+The Tavily tools deduplicate keys and rotate them round-robin per request.
+
 #### Obtain a Serper API Key
 
 1. Sign in to [Serper](https://serper.dev/)

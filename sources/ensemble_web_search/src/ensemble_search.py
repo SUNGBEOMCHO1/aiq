@@ -23,6 +23,7 @@ import asyncio
 import logging
 from typing import Any
 
+from .key_rotation import get_api_key_rotator
 from .you_deep_web_search import YouDeepSearchTool
 
 logger = logging.getLogger(__name__)
@@ -39,7 +40,7 @@ class EnsembleSearchTool:
     Example:
         >>> tool = EnsembleSearchTool(
         ...     you_api_key=you_api,
-        ...     tavily_api_key=tavily_api,
+        ...     tavily_api_keys=[tavily_api],
         ... )
         >>> result = await tool.search("Compare CUDA vs OpenCL for ML workloads")
     """
@@ -47,7 +48,7 @@ class EnsembleSearchTool:
     def __init__(
         self,
         you_api_key: str,
-        tavily_api_key: str,
+        tavily_api_keys: str | list[str],
         *,
         search_effort: str = "medium",
         tavily_max_results: int = 5,
@@ -55,7 +56,9 @@ class EnsembleSearchTool:
         max_retries: int = 5,
         timeout: int = 2000,
     ) -> None:
-        self.tavily_api_key = tavily_api_key
+        if isinstance(tavily_api_keys, str):
+            tavily_api_keys = [tavily_api_keys]
+        self._tavily_key_rotator = get_api_key_rotator("tavily", tavily_api_keys)
         self.tavily_max_results = tavily_max_results
         self.tavily_advanced = tavily_advanced
         self.max_retries = max_retries
@@ -84,15 +87,14 @@ class EnsembleSearchTool:
         # Tavily API requires queries under 400 characters
         query = question[:397] + "..." if len(question) > 400 else question
 
-        tavily = TavilySearch(
-            max_results=self.tavily_max_results,
-            search_depth="advanced" if self.tavily_advanced else "basic",
-            include_answer="advanced",
-            tavily_api_key=self.tavily_api_key,
-        )
-
         for attempt in range(self.max_retries):
             try:
+                tavily = TavilySearch(
+                    max_results=self.tavily_max_results,
+                    search_depth="advanced" if self.tavily_advanced else "basic",
+                    include_answer="advanced",
+                    tavily_api_key=self._tavily_key_rotator.next(),
+                )
                 result = await tavily.ainvoke({"query": query})
                 if isinstance(result, str):
                     raise Exception(f"Tavily returned error: {result}")
