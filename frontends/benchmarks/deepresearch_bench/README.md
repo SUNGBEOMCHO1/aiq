@@ -20,6 +20,7 @@ export TAVILY_API_KEY=your_key              # For web search
 # export TAVILY_API_KEYS=key1,key2,key3
 # export TAVILY_API_KEY_1=key1
 # export TAVILY_API_KEY_2=key2
+# export AIQ_API_KEY_ROTATION_STATE_DIR=~/.cache/aiq_agent/key_rotation
 export YOU_API_KEY=your_key                 # For web search (optional)
 export NVIDIA_API_KEY=your_key              # For agent execution (integrate.api.nvidia.com)
 export OPENAI_API_KEY=your_key              # For frontier model in config (optional)

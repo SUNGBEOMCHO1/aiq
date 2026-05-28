@@ -103,6 +103,7 @@ To spread usage across multiple Tavily keys, set any combination of:
 - `TAVILY_API_KEY=key1`
 
 The Tavily tools deduplicate keys and rotate them round-robin per request.
+The rotation cursor is persisted under `~/.cache/aiq_agent/key_rotation` by default so repeated short runs do not keep starting from the first key. Set `AIQ_API_KEY_ROTATION_STATE_DIR` to override the cursor directory. Cursor files store only a position and a key-set hash, not API keys.
 
 #### Obtain a Serper API Key
 

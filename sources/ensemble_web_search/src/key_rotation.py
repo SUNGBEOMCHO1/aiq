@@ -1,12 +1,19 @@
-"""Small utilities for process-local API key rotation."""
+"""Small utilities for fair API key rotation."""
 
 from __future__ import annotations
 
+import builtins
+import hashlib
 import os
 import re
 import threading
-import builtins
 from collections.abc import Iterable
+from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows fallback
+    fcntl = None
 
 
 _SEPARATOR_RE = re.compile(r"[\s,;]+")
@@ -21,17 +28,46 @@ _ROTATORS_LOCK = builtins._AIQ_API_KEY_ROTATORS_LOCK
 class ApiKeyRotator:
     """Thread-safe round-robin selector for a fixed key list."""
 
-    def __init__(self, keys: Iterable[str]):
+    def __init__(self, name: str, keys: Iterable[str]):
         self._keys = tuple(key for key in keys if key)
         if not self._keys:
             raise ValueError("at least one API key is required")
         self._index = 0
         self._lock = threading.Lock()
+        self._state_path = _state_path(name, self._keys)
 
     def next(self) -> str:
         with self._lock:
-            key = self._keys[self._index % len(self._keys)]
-            self._index += 1
+            if len(self._keys) == 1:
+                return self._keys[0]
+            if fcntl is not None:
+                try:
+                    return self._next_persistent()
+                except OSError:
+                    pass
+            return self._next_in_memory()
+
+    def _next_in_memory(self) -> str:
+        key = self._keys[self._index % len(self._keys)]
+        self._index += 1
+        return key
+
+    def _next_persistent(self) -> str:
+        self._state_path.parent.mkdir(parents=True, exist_ok=True)
+        with self._state_path.open("a+", encoding="utf-8") as f:
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+            f.seek(0)
+            raw = f.read().strip()
+            try:
+                index = int(raw) if raw else 0
+            except ValueError:
+                index = 0
+            key = self._keys[index % len(self._keys)]
+            f.seek(0)
+            f.truncate()
+            f.write(str(index + 1))
+            f.flush()
+            os.fsync(f.fileno())
             return key
 
 
@@ -39,6 +75,16 @@ def _split_key_list(value: str | None) -> list[str]:
     if not value:
         return []
     return [part.strip() for part in _SEPARATOR_RE.split(value) if part.strip()]
+
+
+def _state_dir() -> Path:
+    raw = os.environ.get("AIQ_API_KEY_ROTATION_STATE_DIR", "~/.cache/aiq_agent/key_rotation")
+    return Path(raw).expanduser()
+
+
+def _state_path(name: str, keys: tuple[str, ...]) -> Path:
+    fingerprint = hashlib.sha256(("\0".join((name, *keys))).encode("utf-8")).hexdigest()[:24]
+    return _state_dir() / f"{name}-{fingerprint}.cursor"
 
 
 def _indexed_env_values(prefix: str) -> list[str]:
@@ -90,6 +136,6 @@ def get_api_key_rotator(name: str, keys: Iterable[str]) -> ApiKeyRotator:
     with _ROTATORS_LOCK:
         rotator = _ROTATORS.get(registry_key)
         if rotator is None:
-            rotator = ApiKeyRotator(key_tuple)
+            rotator = ApiKeyRotator(name, key_tuple)
             _ROTATORS[registry_key] = rotator
         return rotator
