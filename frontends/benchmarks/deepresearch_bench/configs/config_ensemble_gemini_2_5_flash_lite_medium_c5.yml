@@ -1,7 +1,6 @@
-# Ensemble Deep Research Bench -- Gemini 3.1 Flash Lite medium
+# Ensemble Deep Research Bench -- Gemini 2.5 Flash-Lite medium
 # Runs two independent deep_research_agent instances in parallel, merges their reports.
-# Note: Gemini API does not expose gemini-3.5-flash-lite; this uses the closest
-# official Flash Lite model that accepts reasoning_effort through LiteLLM.
+# Uses the official Gemini 2.5 Flash-Lite model through LiteLLM.
 
 general:
   telemetry:
@@ -14,7 +13,7 @@ general:
 llms:
   gemini_flash_lite:
     _type: litellm
-    model_name: "gemini/gemini-3.1-flash-lite"
+    model_name: "gemini/gemini-2.5-flash-lite"
     api_key: ${GEMINI_API_KEY}
     temperature: 0
     reasoning_effort: "medium"
@@ -96,8 +95,8 @@ workflow:
 
 eval:
   general:
-    workflow_alias: "aiq-deepresearcher-ensemble-gemini-3.1-flash-lite-medium-c5"
-    output_dir: frontends/benchmarks/deepresearch_bench/results/drb-ensemble-gemini-3.1-flash-lite-medium-c5
+    workflow_alias: "aiq-deepresearcher-ensemble-gemini-2.5-flash-lite-medium-c5"
+    output_dir: frontends/benchmarks/deepresearch_bench/results/drb-ensemble-gemini-2.5-flash-lite-medium-c5
     max_concurrency: 5
     dataset:
       _type: json

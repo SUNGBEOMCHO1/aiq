@@ -17,11 +17,11 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BENCH_DIR = REPO_ROOT / "frontends/benchmarks/deepresearch_bench"
 CONFIG_BY_PROVIDER = {
-    "gemini": BENCH_DIR / "configs/config_ensemble_gemini_3_1_flash_lite_medium_c5.yml",
+    "gemini": BENCH_DIR / "configs/config_ensemble_gemini_2_5_flash_lite_medium_c5.yml",
     "gpt": BENCH_DIR / "configs/config_ensemble_gpt_5_5_xhigh_c5.yml",
 }
 DEFAULT_MODEL_BY_PROVIDER = {
-    "gemini": "gemini-3.1-flash-lite",
+    "gemini": "gemini-2.5-flash-lite",
     "gpt": "gpt-5.5",
 }
 # Presets checked against official model docs on 2026-05-28:
@@ -45,7 +45,6 @@ MODEL_PRESETS = {
         "gemini-3.5-flash",
         "gemini-3-flash",
         "gemini-3.1-pro",
-        "gemini-3.1-flash-lite",
         "gemini-2.5-pro",
         "gemini-2.5-flash",
         "gemini-2.5-flash-lite",
@@ -64,8 +63,8 @@ MODEL_ALIASES = {
     "nano": "gpt-5.4-nano",
     "gemini": DEFAULT_MODEL_BY_PROVIDER["gemini"],
     "gemini-lite": DEFAULT_MODEL_BY_PROVIDER["gemini"],
-    "gemini-flash": "gemini-3.5-flash",
-    "gemini-pro": "gemini-3.1-pro",
+    "gemini-flash": "gemini-2.5-flash",
+    "gemini-pro": "gemini-2.5-pro",
     "gemini-2.5": "gemini-2.5-flash",
     "gemini-2.5-lite": "gemini-2.5-flash-lite",
 }
