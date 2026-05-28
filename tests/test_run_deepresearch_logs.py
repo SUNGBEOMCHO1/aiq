@@ -120,12 +120,17 @@ def test_build_run_env_sets_aiq_verbose(monkeypatch) -> None:
     runner = load_runner_module()
     monkeypatch.setenv("AIQ_VERBOSE", "0")
 
-    assert runner.build_run_env(True)["AIQ_VERBOSE"] == "1"
-    assert runner.build_run_env(False)["AIQ_VERBOSE"] == "0"
+    trace_env = runner.build_run_env(True)
+    quiet_env = runner.build_run_env(False)
+    assert trace_env["AIQ_VERBOSE"] == "1"
+    assert quiet_env["AIQ_VERBOSE"] == "0"
+    assert trace_env["LITELLM_LOG"] == "ERROR"
+    assert trace_env["LITELLM_SUPPRESS_DEBUG_INFO"] == "true"
 
 
 def test_verbose_trace_callback_logs_harness_like_events(caplog) -> None:
-    VerboseTraceCallback = load_callbacks_module().VerboseTraceCallback
+    callback_module = load_callbacks_module()
+    VerboseTraceCallback = callback_module.VerboseTraceCallback
 
     class Message:
         content = "final answer"
@@ -145,6 +150,14 @@ def test_verbose_trace_callback_logs_harness_like_events(caplog) -> None:
 
     caplog.set_level(logging.INFO)
     callback = VerboseTraceCallback(max_chars=20)
+    for logger_name in callback_module.TRACE_SUPPRESSED_LOGGERS:
+        assert logging.getLogger(logger_name).level == logging.WARNING
+    assert "sk-" not in callback._preview("sk-testsecret1234567890")
+    assert "AIza" not in callback._preview("key=AIzaSyTestSecret1234567890")
+    assert "[REDACTED]" in callback._preview("key=AIzaSyTestSecret1234567890")
+    generic_key_preview = callback._preview("url=https://example.test/path?key=plainsecretvalue next", 200)
+    assert "plainsecretvalue" not in generic_key_preview
+    assert "key=[REDACTED]" in generic_key_preview
 
     callback.on_llm_start({"name": "test-model"}, ["hello world"], run_id="llm_run_123456")
     callback.on_llm_end(Response(), run_id="llm_run_123456")

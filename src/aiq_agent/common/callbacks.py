@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import time
 from typing import Any
 
@@ -24,6 +25,25 @@ from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.outputs import LLMResult
 
 logger = logging.getLogger(__name__)
+
+TRACE_SUPPRESSED_LOGGERS = (
+    "httpx",
+    "httpcore",
+    "LiteLLM",
+    "litellm",
+    "openai",
+    "google_genai",
+    "google.generativeai",
+)
+SECRET_PATTERNS = (
+    re.compile(r"sk-[A-Za-z0-9_-]{12,}"),
+    re.compile(r"tvly-[A-Za-z0-9_-]{12,}"),
+    re.compile(r"AIza[A-Za-z0-9_-]{12,}"),
+    re.compile(r"nvapi-[A-Za-z0-9_-]{12,}"),
+    re.compile(r"jina_[A-Za-z0-9_-]{12,}"),
+    re.compile(r"ydc-sk-[A-Za-z0-9_-]{12,}"),
+    re.compile(r"(key=)[^\s\"'&]+"),
+)
 
 
 YELLOW = "\033[33m"
@@ -39,6 +59,12 @@ RESET_ALL = "\033[0m"
 
 def is_verbose_enabled() -> bool:
     return os.environ.get("AIQ_VERBOSE", "").lower() in ("1", "true", "yes")
+
+
+def suppress_trace_noise() -> None:
+    """Keep verbose AIQ traces useful without emitting provider request URLs."""
+    for logger_name in TRACE_SUPPRESSED_LOGGERS:
+        logging.getLogger(logger_name).setLevel(logging.WARNING)
 
 
 class ResearchLogger:
@@ -116,6 +142,7 @@ class VerboseTraceCallback(BaseCallbackHandler):
     """Callback handler that logs detailed agent traces with live output."""
 
     def __init__(self, log_reasoning: bool = True, max_chars: int = 5000):
+        suppress_trace_noise()
         self.log_reasoning = log_reasoning
         self.max_chars = max_chars
         self.current_input: str | None = None
@@ -131,6 +158,8 @@ class VerboseTraceCallback(BaseCallbackHandler):
         max_chars = self.max_chars if limit is None else limit
         text = value if isinstance(value, str) else str(value)
         text = text.replace("\r", "\\r").replace("\n", "\\n")
+        for pattern in SECRET_PATTERNS:
+            text = pattern.sub(r"\1[REDACTED]" if pattern.pattern.startswith("(key=") else "[REDACTED]", text)
         if len(text) > max_chars:
             return f"{text[:max_chars]}... [truncated, {len(text)} total chars]"
         return text

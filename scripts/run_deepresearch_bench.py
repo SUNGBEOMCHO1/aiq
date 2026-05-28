@@ -250,6 +250,8 @@ def build_command(config_path: Path, dotenv_file: Path, no_dotenv: bool) -> list
 def build_run_env(enable_trace_logs: bool) -> dict[str, str]:
     env = os.environ.copy()
     env["AIQ_VERBOSE"] = "1" if enable_trace_logs else "0"
+    env["LITELLM_LOG"] = "ERROR"
+    env["LITELLM_SUPPRESS_DEBUG_INFO"] = "true"
     return env
 
 
