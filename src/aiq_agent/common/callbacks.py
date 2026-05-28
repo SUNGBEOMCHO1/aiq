@@ -168,7 +168,7 @@ class VerboseTraceCallback(BaseCallbackHandler):
             logger.info("%sAgent input: %s%s", YELLOW, preview, RESET)
 
     def on_llm_end(self, response: LLMResult, **kwargs) -> None:
-        if not response.generations:
+        if not response.generations or not response.generations[0]:
             return
 
         generation = response.generations[0][0]
