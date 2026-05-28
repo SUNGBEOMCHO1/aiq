@@ -24,6 +24,51 @@ DEFAULT_MODEL_BY_PROVIDER = {
     "gemini": "gemini-3.1-flash-lite",
     "gpt": "gpt-5.5",
 }
+# Presets checked against official model docs on 2026-05-28:
+# - OpenAI model catalog: https://developers.openai.com/api/docs/models
+# - Gemini model catalog: https://ai.google.dev/gemini-api/docs/models
+MODEL_PRESETS = {
+    "gpt": [
+        "gpt-5.5",
+        "gpt-5.4",
+        "gpt-5.4-mini",
+        "gpt-5.4-nano",
+        "gpt-5.2",
+        "gpt-5.2-pro",
+        "gpt-5.1",
+        "gpt-5",
+        "gpt-5-mini",
+        "gpt-5-nano",
+        "gpt-5-pro",
+    ],
+    "gemini": [
+        "gemini-3.5-flash",
+        "gemini-3-flash",
+        "gemini-3.1-pro",
+        "gemini-3.1-flash-lite",
+        "gemini-2.5-pro",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-pro-latest",
+        "gemini-flash-latest",
+        "gemini-flash-lite-latest",
+    ],
+}
+MODEL_ALIASES = {
+    "gpt": DEFAULT_MODEL_BY_PROVIDER["gpt"],
+    "gpt-latest": DEFAULT_MODEL_BY_PROVIDER["gpt"],
+    "gpt-full": DEFAULT_MODEL_BY_PROVIDER["gpt"],
+    "gpt-mini": "gpt-5.4-mini",
+    "gpt-nano": "gpt-5.4-nano",
+    "mini": "gpt-5.4-mini",
+    "nano": "gpt-5.4-nano",
+    "gemini": DEFAULT_MODEL_BY_PROVIDER["gemini"],
+    "gemini-lite": DEFAULT_MODEL_BY_PROVIDER["gemini"],
+    "gemini-flash": "gemini-3.5-flash",
+    "gemini-pro": "gemini-3.1-pro",
+    "gemini-2.5": "gemini-2.5-flash",
+    "gemini-2.5-lite": "gemini-2.5-flash-lite",
+}
 DEFAULT_DATASET = BENCH_DIR / "data/drb_full_dataset.json"
 DEFAULT_DOTENV = REPO_ROOT / "deploy/.env"
 
@@ -152,6 +197,24 @@ def build_command(config_path: Path, dotenv_file: Path, no_dotenv: bool) -> list
     return base
 
 
+def resolve_model_alias(model: str | None) -> str | None:
+    if model is None:
+        return None
+    return MODEL_ALIASES.get(model, model)
+
+
+def print_model_presets() -> None:
+    print("GPT presets:")
+    for model in MODEL_PRESETS["gpt"]:
+        print(f"  {model}")
+    print("\nGemini presets:")
+    for model in MODEL_PRESETS["gemini"]:
+        print(f"  {model}")
+    print("\nAliases:")
+    for alias, model in sorted(MODEL_ALIASES.items()):
+        print(f"  {alias} -> {model}")
+
+
 def infer_provider(model: str | None, provider: str | None) -> str:
     if provider is not None:
         return provider
@@ -197,9 +260,10 @@ def main() -> int:
         "--model",
         help=(
             "Concrete model name, e.g. gemini-2.5-flash or gpt-5.5. "
-            "Legacy aliases 'gemini' and 'gpt' select provider defaults"
+            "Aliases include gpt, gpt-mini, gpt-nano, gemini, gemini-flash, gemini-lite"
         ),
     )
+    parser.add_argument("--list-models", action="store_true", help="Print known GPT/Gemini presets and aliases")
     parser.add_argument("--reasoning-effort", help="Override config reasoning_effort, e.g. low, medium, high, xhigh")
     parser.add_argument("--config", type=Path, help="Base NAT config. Overrides provider template when set")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET, help="Full DRB dataset JSON")
@@ -210,9 +274,14 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="Print resolved paths and command without running")
     args = parser.parse_args()
 
-    provider = infer_provider(args.model, args.provider)
-    validate_model_provider(args.model, provider)
-    model_name = normalize_model_name(provider, args.model)
+    if args.list_models:
+        print_model_presets()
+        return 0
+
+    model_arg = resolve_model_alias(args.model)
+    provider = infer_provider(model_arg, args.provider)
+    validate_model_provider(model_arg, provider)
+    model_name = normalize_model_name(provider, model_arg)
     config_path = resolve_config_path(provider, args.config)
     dataset_path = args.dataset if args.dataset.is_absolute() else REPO_ROOT / args.dataset
     dotenv_file = args.dotenv_file if args.dotenv_file.is_absolute() else REPO_ROOT / args.dotenv_file
