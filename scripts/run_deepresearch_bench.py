@@ -16,7 +16,10 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BENCH_DIR = REPO_ROOT / "frontends/benchmarks/deepresearch_bench"
-DEFAULT_CONFIG = BENCH_DIR / "configs/config_ensemble_gemini_3_1_flash_lite_medium_c5.yml"
+CONFIG_BY_MODEL = {
+    "gemini": BENCH_DIR / "configs/config_ensemble_gemini_3_1_flash_lite_medium_c5.yml",
+    "gpt": BENCH_DIR / "configs/config_ensemble_gpt_5_5_xhigh_c5.yml",
+}
 DEFAULT_DATASET = BENCH_DIR / "data/drb_full_dataset.json"
 DEFAULT_DOTENV = REPO_ROOT / "deploy/.env"
 
@@ -123,10 +126,17 @@ def build_command(config_path: Path, dotenv_file: Path, no_dotenv: bool) -> list
     return base
 
 
+def resolve_config_path(model: str, config: Path | None) -> Path:
+    if config is not None:
+        return config if config.is_absolute() else REPO_ROOT / config
+    return CONFIG_BY_MODEL[model]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run AIQ DeepResearch Bench for selected DRB ids")
     parser.add_argument("--ids", type=parse_ids, default=parse_ids("1"), help="Comma-separated DRB ids, or 'all' (default: 1)")
-    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="Base NAT config")
+    parser.add_argument("--model", choices=sorted(CONFIG_BY_MODEL), default="gemini", help="Model config family to use (default: gemini)")
+    parser.add_argument("--config", type=Path, help="Base NAT config. Overrides --model when set")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET, help="Full DRB dataset JSON")
     parser.add_argument("--output-dir", type=Path, help="Result output directory")
     parser.add_argument("--concurrency", type=int, default=1, help="NAT eval max_concurrency")
@@ -135,7 +145,7 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="Print resolved paths and command without running")
     args = parser.parse_args()
 
-    config_path = args.config if args.config.is_absolute() else REPO_ROOT / args.config
+    config_path = resolve_config_path(args.model, args.config)
     dataset_path = args.dataset if args.dataset.is_absolute() else REPO_ROOT / args.dataset
     dotenv_file = args.dotenv_file if args.dotenv_file.is_absolute() else REPO_ROOT / args.dotenv_file
 
@@ -162,6 +172,8 @@ def main() -> int:
         )
 
         command = build_command(tmp_config, dotenv_file, args.no_dotenv)
+        print(f"Model: {args.model if args.config is None else 'custom-config'}")
+        print(f"Config: {config_path}")
         print(f"DRB ids: {'all' if args.ids is None else ','.join(str(i) for i in args.ids)}")
         print(f"Items: {len(data)}")
         print(f"Output: {output_dir}")
