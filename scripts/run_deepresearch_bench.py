@@ -16,9 +16,13 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BENCH_DIR = REPO_ROOT / "frontends/benchmarks/deepresearch_bench"
-CONFIG_BY_MODEL = {
+CONFIG_BY_PROVIDER = {
     "gemini": BENCH_DIR / "configs/config_ensemble_gemini_3_1_flash_lite_medium_c5.yml",
     "gpt": BENCH_DIR / "configs/config_ensemble_gpt_5_5_xhigh_c5.yml",
+}
+DEFAULT_MODEL_BY_PROVIDER = {
+    "gemini": "gemini-3.1-flash-lite",
+    "gpt": "gpt-5.5",
 }
 DEFAULT_DATASET = BENCH_DIR / "data/drb_full_dataset.json"
 DEFAULT_DOTENV = REPO_ROOT / "deploy/.env"
@@ -65,8 +69,16 @@ def extract_output_dir(config_text: str) -> Path:
     return Path(raw)
 
 
-def default_output_dir(config_text: str, ids: list[int] | None) -> Path:
+def slugify(value: str) -> str:
+    value = value.replace("gemini/", "").replace("openai/", "")
+    value = re.sub(r"[^A-Za-z0-9._-]+", "-", value)
+    return value.strip("-")
+
+
+def default_output_dir(config_text: str, ids: list[int] | None, run_slug: str | None = None) -> Path:
     base = extract_output_dir(config_text)
+    if run_slug:
+        base = base.parent / f"drb-ensemble-{run_slug}"
     suffix = "full" if ids is None else "ids-" + "-".join(str(i) for i in ids)
     output = Path(f"{base}-{suffix}")
     if output.exists():
@@ -80,10 +92,14 @@ def replace_config(
     dataset_path: Path,
     output_dir: Path,
     concurrency: int,
+    model_name: str | None,
+    reasoning_effort: str | None,
 ) -> str:
     replaced_dataset = False
     replaced_output = False
     replaced_concurrency = False
+    replaced_model = model_name is None
+    replaced_reasoning = reasoning_effort is None
     lines: list[str] = []
 
     for line in config_text.splitlines():
@@ -99,6 +115,14 @@ def replace_config(
             indent = line[: len(line) - len(line.lstrip())]
             lines.append(f"{indent}max_concurrency: {concurrency}")
             replaced_concurrency = True
+        elif model_name is not None and re.match(r"^\s*model_name:\s*", line):
+            indent = line[: len(line) - len(line.lstrip())]
+            lines.append(f'{indent}model_name: "{model_name}"')
+            replaced_model = True
+        elif reasoning_effort is not None and re.match(r"^\s*reasoning_effort:\s*", line):
+            indent = line[: len(line) - len(line.lstrip())]
+            lines.append(f'{indent}reasoning_effort: "{reasoning_effort}"')
+            replaced_reasoning = True
         else:
             lines.append(line)
 
@@ -108,6 +132,8 @@ def replace_config(
             ("dataset file_path", replaced_dataset),
             ("output_dir", replaced_output),
             ("max_concurrency", replaced_concurrency),
+            ("model_name", replaced_model),
+            ("reasoning_effort", replaced_reasoning),
         ]
         if not ok
     ]
@@ -126,17 +152,56 @@ def build_command(config_path: Path, dotenv_file: Path, no_dotenv: bool) -> list
     return base
 
 
-def resolve_config_path(model: str, config: Path | None) -> Path:
+def infer_provider(model: str | None, provider: str | None) -> str:
+    if provider is not None:
+        return provider
+    if model in CONFIG_BY_PROVIDER:
+        return model
+    if model and model.startswith(("gemini", "gemini/")):
+        return "gemini"
+    if model and model.startswith(("gpt", "openai/gpt")):
+        return "gpt"
+    return "gemini"
+
+
+def validate_model_provider(model: str | None, provider: str) -> None:
+    if model in (None, provider):
+        return
+    if provider == "gemini" and model.startswith(("gpt", "openai/gpt")):
+        raise SystemExit(f"model {model!r} does not match provider 'gemini'")
+    if provider == "gpt" and model.startswith(("gemini", "gemini/")):
+        raise SystemExit(f"model {model!r} does not match provider 'gpt'")
+
+
+def normalize_model_name(provider: str, model: str | None) -> str:
+    if model in (None, provider):
+        model = DEFAULT_MODEL_BY_PROVIDER[provider]
+    if provider == "gemini" and not model.startswith("gemini/"):
+        return f"gemini/{model}"
+    if provider == "gpt" and model.startswith("openai/"):
+        return model.removeprefix("openai/")
+    return model
+
+
+def resolve_config_path(provider: str, config: Path | None) -> Path:
     if config is not None:
         return config if config.is_absolute() else REPO_ROOT / config
-    return CONFIG_BY_MODEL[model]
+    return CONFIG_BY_PROVIDER[provider]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run AIQ DeepResearch Bench for selected DRB ids")
     parser.add_argument("--ids", type=parse_ids, default=parse_ids("1"), help="Comma-separated DRB ids, or 'all' (default: 1)")
-    parser.add_argument("--model", choices=sorted(CONFIG_BY_MODEL), default="gemini", help="Model config family to use (default: gemini)")
-    parser.add_argument("--config", type=Path, help="Base NAT config. Overrides --model when set")
+    parser.add_argument("--provider", choices=sorted(CONFIG_BY_PROVIDER), help="Config template provider. Inferred from --model when omitted")
+    parser.add_argument(
+        "--model",
+        help=(
+            "Concrete model name, e.g. gemini-2.5-flash or gpt-5.5. "
+            "Legacy aliases 'gemini' and 'gpt' select provider defaults"
+        ),
+    )
+    parser.add_argument("--reasoning-effort", help="Override config reasoning_effort, e.g. low, medium, high, xhigh")
+    parser.add_argument("--config", type=Path, help="Base NAT config. Overrides provider template when set")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET, help="Full DRB dataset JSON")
     parser.add_argument("--output-dir", type=Path, help="Result output directory")
     parser.add_argument("--concurrency", type=int, default=1, help="NAT eval max_concurrency")
@@ -145,7 +210,10 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="Print resolved paths and command without running")
     args = parser.parse_args()
 
-    config_path = resolve_config_path(args.model, args.config)
+    provider = infer_provider(args.model, args.provider)
+    validate_model_provider(args.model, provider)
+    model_name = normalize_model_name(provider, args.model)
+    config_path = resolve_config_path(provider, args.config)
     dataset_path = args.dataset if args.dataset.is_absolute() else REPO_ROOT / args.dataset
     dotenv_file = args.dotenv_file if args.dotenv_file.is_absolute() else REPO_ROOT / args.dotenv_file
 
@@ -155,7 +223,10 @@ def main() -> int:
         raise SystemExit(f"dataset not found: {dataset_path}")
 
     config_text = config_path.read_text(encoding="utf-8")
-    output_dir = args.output_dir or default_output_dir(config_text, args.ids)
+    run_slug = slugify(model_name)
+    if args.reasoning_effort:
+        run_slug = f"{run_slug}-{slugify(args.reasoning_effort)}"
+    output_dir = args.output_dir or default_output_dir(config_text, args.ids, run_slug)
     if not output_dir.is_absolute():
         output_dir = REPO_ROOT / output_dir
 
@@ -167,12 +238,22 @@ def main() -> int:
         tmp_config = tmp_dir / "config.yml"
         tmp_dataset.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp_config.write_text(
-            replace_config(config_text, tmp_dataset, output_dir, args.concurrency),
+            replace_config(
+                config_text,
+                tmp_dataset,
+                output_dir,
+                args.concurrency,
+                model_name,
+                args.reasoning_effort,
+            ),
             encoding="utf-8",
         )
 
         command = build_command(tmp_config, dotenv_file, args.no_dotenv)
-        print(f"Model: {args.model if args.config is None else 'custom-config'}")
+        print(f"Provider: {provider}")
+        print(f"Model: {model_name}")
+        if args.reasoning_effort:
+            print(f"Reasoning effort: {args.reasoning_effort}")
         print(f"Config: {config_path}")
         print(f"DRB ids: {'all' if args.ids is None else ','.join(str(i) for i in args.ids)}")
         print(f"Items: {len(data)}")
