@@ -187,8 +187,21 @@ def replace_config(
     return "\n".join(lines) + "\n"
 
 
+def resolve_nat_command() -> list[str]:
+    local_nat = REPO_ROOT / ".venv/bin/nat"
+    if local_nat.exists():
+        return [str(local_nat)]
+    nat = shutil.which("nat")
+    if nat:
+        return [nat]
+    uv = shutil.which("uv")
+    if uv:
+        return [uv, "run", "nat"]
+    raise SystemExit("Could not find nat. Expected .venv/bin/nat, nat on PATH, or uv on PATH.")
+
+
 def build_command(config_path: Path, dotenv_file: Path, no_dotenv: bool) -> list[str]:
-    base = ["nat", "eval", "--config_file", str(config_path)]
+    base = [*resolve_nat_command(), "eval", "--config_file", str(config_path)]
     if no_dotenv:
         return base
     if dotenv_file.exists() and shutil.which("dotenv"):
