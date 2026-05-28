@@ -5,14 +5,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 from datetime import datetime
 from pathlib import Path
-
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BENCH_DIR = REPO_ROOT / "frontends/benchmarks/deepresearch_bench"
@@ -131,6 +130,41 @@ def default_output_dir(config_text: str, ids: list[int] | None, run_slug: str | 
     return output
 
 
+def force_console_log_level(config_text: str, level: str) -> str:
+    lines = config_text.splitlines()
+    output: list[str] = []
+    in_console = False
+    console_indent = -1
+    level_seen = False
+
+    for line in lines:
+        stripped = line.strip()
+        indent_len = len(line) - len(line.lstrip())
+
+        if in_console and stripped and indent_len <= console_indent and not stripped.startswith("#"):
+            if not level_seen:
+                output.append(f"{' ' * (console_indent + 2)}level: {level}")
+            in_console = False
+
+        if re.match(r"^\s*console:\s*$", line):
+            in_console = True
+            console_indent = indent_len
+            level_seen = False
+
+        if in_console and re.match(r"^\s*level:\s*", line):
+            indent = line[: len(line) - len(line.lstrip())]
+            output.append(f"{indent}level: {level}")
+            level_seen = True
+            continue
+
+        output.append(line)
+
+    if in_console and not level_seen:
+        output.append(f"{' ' * (console_indent + 2)}level: {level}")
+
+    return "\n".join(output) + "\n"
+
+
 def replace_config(
     config_text: str,
     dataset_path: Path,
@@ -138,6 +172,7 @@ def replace_config(
     concurrency: int,
     model_name: str | None,
     reasoning_effort: str | None,
+    console_log_level: str | None = "INFO",
 ) -> str:
     replaced_dataset = False
     replaced_output = False
@@ -184,7 +219,10 @@ def replace_config(
     if missing:
         raise SystemExit(f"config rewrite failed; missing: {', '.join(missing)}")
 
-    return "\n".join(lines) + "\n"
+    generated = "\n".join(lines) + "\n"
+    if console_log_level is None:
+        return generated
+    return force_console_log_level(generated, console_log_level)
 
 
 def resolve_nat_command() -> list[str]:
@@ -207,6 +245,12 @@ def build_command(config_path: Path, dotenv_file: Path, no_dotenv: bool) -> list
     if dotenv_file.exists() and shutil.which("dotenv"):
         return ["dotenv", "-f", str(dotenv_file), "run", *base]
     return base
+
+
+def build_run_env(enable_trace_logs: bool) -> dict[str, str]:
+    env = os.environ.copy()
+    env["AIQ_VERBOSE"] = "1" if enable_trace_logs else "0"
+    return env
 
 
 def resolve_model_alias(model: str | None) -> str | None:
@@ -266,8 +310,17 @@ def resolve_config_path(provider: str, config: Path | None) -> Path:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run AIQ DeepResearch Bench for selected DRB ids")
-    parser.add_argument("--ids", type=parse_ids, default=parse_ids("1"), help="Comma-separated DRB ids, or 'all' (default: 1)")
-    parser.add_argument("--provider", choices=sorted(CONFIG_BY_PROVIDER), help="Config template provider. Inferred from --model when omitted")
+    parser.add_argument(
+        "--ids",
+        type=parse_ids,
+        default=parse_ids("1"),
+        help="Comma-separated DRB ids, or 'all' (default: 1)",
+    )
+    parser.add_argument(
+        "--provider",
+        choices=sorted(CONFIG_BY_PROVIDER),
+        help="Config template provider. Inferred from --model when omitted",
+    )
     parser.add_argument(
         "--model",
         help=(
@@ -283,6 +336,7 @@ def main() -> int:
     parser.add_argument("--concurrency", type=int, default=1, help="NAT eval max_concurrency")
     parser.add_argument("--dotenv-file", type=Path, default=DEFAULT_DOTENV, help="dotenv file used for API keys")
     parser.add_argument("--no-dotenv", action="store_true", help="Run nat directly without dotenv")
+    parser.add_argument("--no-trace-logs", action="store_true", help="Disable AIQ LLM/tool trace logs")
     parser.add_argument("--dry-run", action="store_true", help="Print resolved paths and command without running")
     args = parser.parse_args()
 
@@ -300,7 +354,8 @@ def main() -> int:
 
     if not config_path.exists():
         raise SystemExit(f"config not found: {config_path}")
-    if not dataset_path.exists():
+    dataset_missing = not dataset_path.exists()
+    if dataset_missing and not args.dry_run:
         raise SystemExit(f"dataset not found: {dataset_path}")
 
     config_text = config_path.read_text(encoding="utf-8")
@@ -311,7 +366,7 @@ def main() -> int:
     if not output_dir.is_absolute():
         output_dir = REPO_ROOT / output_dir
 
-    data = load_dataset(dataset_path, args.ids)
+    data = [] if dataset_missing else load_dataset(dataset_path, args.ids)
 
     with tempfile.TemporaryDirectory(prefix="aiq-drb-") as tmp:
         tmp_dir = Path(tmp)
@@ -326,25 +381,31 @@ def main() -> int:
                 args.concurrency,
                 model_name,
                 args.reasoning_effort,
+                None if args.no_trace_logs else "INFO",
             ),
             encoding="utf-8",
         )
 
         command = build_command(tmp_config, dotenv_file, args.no_dotenv)
+        env = build_run_env(enable_trace_logs=not args.no_trace_logs)
         print(f"Provider: {provider}")
         print(f"Model: {model_name}")
         if args.reasoning_effort:
             print(f"Reasoning effort: {args.reasoning_effort}")
         print(f"Config: {config_path}")
+        if dataset_missing:
+            print(f"Dataset: missing ({dataset_path})")
         print(f"DRB ids: {'all' if args.ids is None else ','.join(str(i) for i in args.ids)}")
-        print(f"Items: {len(data)}")
+        print(f"Items: {'unknown' if dataset_missing else len(data)}")
         print(f"Output: {output_dir}")
+        print(f"Trace logs: {'disabled' if args.no_trace_logs else 'enabled'}")
+        print(f"AIQ_VERBOSE: {env['AIQ_VERBOSE']}")
         print("Command:", " ".join(command))
 
         if args.dry_run:
             return 0
 
-        subprocess.run(command, cwd=REPO_ROOT, check=True)
+        subprocess.run(command, cwd=REPO_ROOT, check=True, env=env)
 
     print(f"Done. workflow_output.json: {output_dir / 'workflow_output.json'}")
     return 0

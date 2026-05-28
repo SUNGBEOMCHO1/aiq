@@ -54,6 +54,18 @@ python frontends/benchmarks/deepresearch_bench/scripts/download_drb_dataset.py
 dotenv -f deploy/.env run nat eval --config_file frontends/benchmarks/deepresearch_bench/configs/config_ensemble.yml
 ```
 
+For a single-question smoke run, use the repository runner. It enables AIQ LLM/tool trace logs by default and prints events such as `model.request`, `model.response`, `tool.call`, and `tool.result`.
+
+```bash
+python scripts/run_deepresearch_bench.py --ids 1
+```
+
+Disable those trace logs with:
+
+```bash
+python scripts/run_deepresearch_bench.py --ids 1 --no-trace-logs
+```
+
 ### Step 3: Convert the output into a compatible format
 ```bash
 python frontends/benchmarks/deepresearch_bench/scripts/export_drb_jsonl.py --input <path to your workflow_output.json> --output <path to the output file you want to create with .jsonl extension>
