@@ -1,23 +1,22 @@
-# Ensemble Deep Research Bench -- Gemini 3.1 Flash Lite medium
+# Ensemble Deep Research Bench -- GPT-5.5 xhigh
 # Runs two independent deep_research_agent instances in parallel, merges their reports.
-# Note: Gemini API does not expose gemini-3.5-flash-lite; this uses the closest
-# official Flash Lite model that accepts reasoning_effort through LiteLLM.
+# nat eval --config_file frontends/benchmarks/deepresearch_bench/configs/config_ensemble_gpt_5_5_xhigh_c5.yml
 
 general:
   telemetry:
     logging:
       console:
         _type: console
-        level: WARNING
+        level: INFO
   use_uvloop: true
 
 llms:
-  gemini_flash_lite:
-    _type: litellm
-    model_name: "gemini/gemini-3.1-flash-lite"
-    api_key: ${GEMINI_API_KEY}
-    temperature: 0
-    reasoning_effort: "medium"
+  openai_gpt_5_5:
+    _type: openai
+    model_name: "gpt-5.5"
+    api_type: responses
+    api_key: ${OPENAI_API_KEY}
+    reasoning_effort: "xhigh"
 
 functions:
   # --- Search tools ---
@@ -34,7 +33,7 @@ functions:
   # --- Pipeline A (Tavily) ---
   planner_agent_a:
     _type: planner_agent
-    llm: gemini_flash_lite
+    llm: openai_gpt_5_5
     tools:
       - paper_search_tool
       - advanced_web_search_tool
@@ -42,8 +41,8 @@ functions:
 
   researcher_agent_a:
     _type: researcher_agent
-    llm: gemini_flash_lite
-    rewriter_llm: gemini_flash_lite
+    llm: openai_gpt_5_5
+    rewriter_llm: openai_gpt_5_5
     tools:
       - paper_search_tool
       - advanced_web_search_tool
@@ -51,8 +50,8 @@ functions:
 
   deep_research_agent_a:
     _type: deep_research_agent
-    orchestrator_llm: gemini_flash_lite
-    rewriter_llm: gemini_flash_lite
+    orchestrator_llm: openai_gpt_5_5
+    rewriter_llm: openai_gpt_5_5
     max_loops: 2
     timeout: 12000
     tools:
@@ -62,7 +61,7 @@ functions:
   # --- Pipeline B (Tavily) ---
   planner_agent_b:
     _type: planner_agent
-    llm: gemini_flash_lite
+    llm: openai_gpt_5_5
     tools:
       - paper_search_tool
       - advanced_web_search_tool
@@ -70,8 +69,8 @@ functions:
 
   researcher_agent_b:
     _type: researcher_agent
-    llm: gemini_flash_lite
-    rewriter_llm: gemini_flash_lite
+    llm: openai_gpt_5_5
+    rewriter_llm: openai_gpt_5_5
     tools:
       - paper_search_tool
       - advanced_web_search_tool
@@ -79,8 +78,8 @@ functions:
 
   deep_research_agent_b:
     _type: deep_research_agent
-    orchestrator_llm: gemini_flash_lite
-    rewriter_llm: gemini_flash_lite
+    orchestrator_llm: openai_gpt_5_5
+    rewriter_llm: openai_gpt_5_5
     max_loops: 2
     timeout: 12000
     tools:
@@ -92,12 +91,12 @@ workflow:
   agents:
     - deep_research_agent_a
     - deep_research_agent_b
-  merger_llm: gemini_flash_lite
+  merger_llm: openai_gpt_5_5
 
 eval:
   general:
-    workflow_alias: "aiq-deepresearcher-ensemble-gemini-3.1-flash-lite-medium-c5"
-    output_dir: frontends/benchmarks/deepresearch_bench/results/drb-ensemble-gemini-3.1-flash-lite-medium-c5
+    workflow_alias: "aiq-deepresearcher-ensemble-gpt-5.5-xhigh-c5"
+    output_dir: frontends/benchmarks/deepresearch_bench/results/drb-ensemble-gpt-5.5-xhigh-c5
     max_concurrency: 5
     dataset:
       _type: json

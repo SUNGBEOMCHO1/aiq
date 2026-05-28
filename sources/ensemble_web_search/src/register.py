@@ -13,8 +13,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import os
-
 from pydantic import Field
 from pydantic import SecretStr
 
@@ -24,6 +22,7 @@ from nat.cli.register_workflow import register_function
 from nat.data_models.function import FunctionBaseConfig
 
 from .ensemble_search import EnsembleSearchTool
+from .key_rotation import resolve_api_keys
 
 
 class EnsembleWebSearchToolConfig(FunctionBaseConfig, name="ensemble_web_search"):
@@ -49,21 +48,27 @@ class EnsembleWebSearchToolConfig(FunctionBaseConfig, name="ensemble_web_search"
 async def ensemble_web_search(tool_config: EnsembleWebSearchToolConfig, builder: Builder):
     """Register ensemble web search tool (You.com Deep Search + Tavily)."""
 
-    if not os.environ.get("YOU_API_KEY") and tool_config.you_api_key:
-        os.environ["YOU_API_KEY"] = tool_config.you_api_key.get_secret_value()
-    if not os.environ.get("TAVILY_API_KEY") and tool_config.tavily_api_key:
-        os.environ["TAVILY_API_KEY"] = tool_config.tavily_api_key.get_secret_value()
-
-    you_api_key = os.environ.get("YOU_API_KEY")
-    if not you_api_key:
+    you_api_keys = resolve_api_keys(
+        "YOU_API_KEY",
+        fallback=tool_config.you_api_key.get_secret_value() if tool_config.you_api_key else None,
+    )
+    if not you_api_keys:
         raise ValueError("YOU_API_KEY not found. Please set it in environment or config.")
-    tavily_api_key = os.environ.get("TAVILY_API_KEY")
-    if not tavily_api_key:
-        raise ValueError("TAVILY_API_KEY not found. Please set it in environment or config.")
+    tavily_api_keys = resolve_api_keys(
+        "TAVILY_API_KEY",
+        list_env="TAVILY_API_KEYS",
+        indexed_env_prefix="TAVILY_API_KEY_",
+        fallback=tool_config.tavily_api_key.get_secret_value() if tool_config.tavily_api_key else None,
+    )
+    if not tavily_api_keys:
+        raise ValueError(
+            "TAVILY_API_KEY not found. Set TAVILY_API_KEY, TAVILY_API_KEYS, "
+            "TAVILY_API_KEY_1/TAVILY_API_KEY_2, or config."
+        )
 
     tool = EnsembleSearchTool(
-        you_api_key=you_api_key,
-        tavily_api_key=tavily_api_key,
+        you_api_key=you_api_keys[0],
+        tavily_api_keys=tavily_api_keys,
         search_effort=tool_config.search_effort,
         tavily_max_results=tool_config.tavily_max_results,
         tavily_advanced=tool_config.tavily_advanced,

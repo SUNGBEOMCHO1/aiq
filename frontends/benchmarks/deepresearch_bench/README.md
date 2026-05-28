@@ -16,6 +16,11 @@
 ```bash
 export OPENAI_API_KEY=your_key              # For eval 
 export TAVILY_API_KEY=your_key              # For web search
+# Optional Tavily key rotation:
+# export TAVILY_API_KEYS=key1,key2,key3
+# export TAVILY_API_KEY_1=key1
+# export TAVILY_API_KEY_2=key2
+# export AIQ_API_KEY_ROTATION_STATE_DIR=~/.cache/aiq_agent/key_rotation
 export YOU_API_KEY=your_key                 # For web search (optional)
 export NVIDIA_API_KEY=your_key              # For agent execution (integrate.api.nvidia.com)
 export OPENAI_API_KEY=your_key              # For frontier model in config (optional)
@@ -47,6 +52,18 @@ python frontends/benchmarks/deepresearch_bench/scripts/download_drb_dataset.py
 
 ```bash
 dotenv -f deploy/.env run nat eval --config_file frontends/benchmarks/deepresearch_bench/configs/config_ensemble.yml
+```
+
+For a single-question smoke run, use the repository runner. It enables AIQ LLM/tool trace logs by default and prints events such as `model.request`, `model.response`, `tool.call`, and `tool.result`.
+
+```bash
+python scripts/run_deepresearch_bench.py --ids 1
+```
+
+Disable those trace logs with:
+
+```bash
+python scripts/run_deepresearch_bench.py --ids 1 --no-trace-logs
 ```
 
 ### Step 3: Convert the output into a compatible format
