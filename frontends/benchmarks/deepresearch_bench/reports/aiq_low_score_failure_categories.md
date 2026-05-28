@@ -1,217 +1,217 @@
-# AIQ Low-Score Failure Categories
+# AIQ 낮은 점수 실패 유형 분류
 
-## Scope
+## 범위
 
-This file summarizes the six recurring failure categories observed in the AIQ-only DeepResearch Bench RACE analysis.
+이 문서는 AIQ-only DeepResearch Bench RACE 분석에서 반복적으로 보인 낮은 점수 원인을 6개 실패 유형으로 정리한 것이다.
 
-Baseline:
+기준 실행:
 
-- Run: `drb-ensemble-gemini-3.1-flash-lite-medium-c5`
-- Search backend: Tavily
-- Official RACE result: `/tmp/deep_research_bench_official/results/race/aiq-gemini-3.1-flash-lite-medium-c5-full-tavily`
-- Overall RACE score: `0.4545`
+- 실행 결과: `drb-ensemble-gemini-3.1-flash-lite-medium-c5`
+- 검색 백엔드: Tavily
+- 공식 RACE 결과: `/tmp/deep_research_bench_official/results/race/aiq-gemini-3.1-flash-lite-medium-c5-full-tavily`
+- 전체 RACE 점수: `0.4545`
 
-The categories below are not topic labels. They are failure-mode labels: what went wrong in the research and answer-production process.
+아래 분류는 주제 분류가 아니다. 답변 생성 과정에서 무엇이 잘못됐는지를 나눈 실패 모드 분류다.
 
-## 1. Exhaustive Inventory Coverage Loss
+## 1. 포괄적 항목 Coverage 손실
 
-### Symptom
+### 증상
 
-The prompt asks for many concrete entities, but the final answer collapses them into a polished report.
+프롬프트가 많은 구체 항목을 빠짐없이 요구하는데, 최종 답변은 이를 정교한 보고서식 요약으로 압축한다.
 
-Common forms:
+자주 나타나는 형태:
 
-- top companies
-- representative products
-- plugin feature support
-- character/faction/ability taxonomy
-- research groups
-- hardware models
+- 상위 기업 목록
+- 대표 제품 목록
+- 플러그인별 기능 지원표
+- 캐릭터/세력/능력 taxonomy
+- 연구그룹 목록
+- 하드웨어 모델 목록
 
-### Representative Cases
+### 대표 케이스
 
-- `91`: Saint Seiya armor classes, factions, characters, powers, techniques, arcs, and fates.
-- `66`: Obsidian plugins replicating Notion table, kanban, calendar, and list views.
-- `83`: Tablet-style payment/SaaS hardware manufacturers, models, configurations, prices, installed base, and regions.
-- `2`: Top 10 global insurers with multiple comparison dimensions.
-- `6`: Embodied intelligence routes and representative companies.
-- `15`: Quantum network research groups and top-10 comparison.
+- `91`: Saint Seiya의 갑옷 class, 세력, 캐릭터, power, technique, arc, fate.
+- `66`: Notion의 table, kanban, calendar, list view를 대체할 수 있는 Obsidian plugin.
+- `83`: tablet-style payment/SaaS hardware의 제조사, 모델, 구성, 가격, 설치대수, 지역.
+- `2`: 글로벌 보험사 top 10과 여러 비교 축.
+- `6`: embodied intelligence의 기술 route와 대표 회사.
+- `15`: quantum network 연구그룹과 top 10 비교.
 
-### Likely Root Cause
+### 추정 원인
 
-The deeper issue is not a missing row-count validator. The system treats the task as document generation instead of artifact construction.
+더 깊은 문제는 row-count validator가 없다는 것이 아니다. 시스템이 이 작업을 artifact 구성 문제가 아니라 문서 생성 문제로 처리한다.
 
-The expected workflow should be:
+기대되는 workflow:
 
-1. Define the universe of required entities.
-2. Collect candidates.
-3. Select or rank entities.
-4. Fill a structured evidence ledger.
-5. Identify missing cells.
-6. Run gap-driven follow-up research.
-7. Render the artifact into prose and tables.
+1. 필요한 entity universe를 정의한다.
+2. 후보군을 수집한다.
+3. entity를 선별하거나 ranking한다.
+4. 구조화된 evidence ledger를 채운다.
+5. 빠진 cell을 찾는다.
+6. gap-driven follow-up search를 수행한다.
+7. 채워진 artifact를 prose와 table로 렌더링한다.
 
-Current behavior is closer to:
+현재 동작은 더 이런 쪽에 가깝다:
 
-1. Research the topic.
-2. Summarize the landscape.
-3. Write a good-looking report.
+1. 주제를 조사한다.
+2. landscape를 요약한다.
+3. 그럴듯한 보고서를 작성한다.
 
-That loses entity-by-entity coverage.
+이 과정에서 entity-by-entity coverage가 사라진다.
 
-### Search-Quality Angle
+### 검색 품질 관점
 
-This category can fail even when search finds relevant material. The problem is often that search is not driven by missing artifact cells.
+이 유형은 검색 결과가 관련 있어도 실패할 수 있다. 문제는 검색이 missing artifact cell을 채우는 방향으로 돌지 않는다는 점이다.
 
-The search loop should ask:
+검색 루프는 이런 질문을 기준으로 돌아야 한다:
 
-- Which required entity is still missing?
-- Which required column is still empty?
-- Which category has no representative examples?
-- Which source supports this specific cell?
+- 아직 빠진 필수 entity는 무엇인가?
+- 아직 비어 있는 필수 column은 무엇인가?
+- 대표 예시가 없는 category는 무엇인가?
+- 이 cell을 뒷받침하는 source는 무엇인가?
 
-### Fix Direction
+### 개선 방향
 
-Introduce artifact-first research state:
+artifact-first research state를 도입한다.
 
-- `deliverable_contract`: what the user asked to receive.
-- `evidence_ledger`: rows, columns, sources, confidence, missing reasons.
-- `gap_list`: cells that need targeted follow-up search.
-- `section_writer`: renders one section from structured evidence, without inventing a new structure.
+- `deliverable_contract`: 사용자가 실제로 받고 싶어 한 산출물.
+- `evidence_ledger`: row, column, source, confidence, missing reason.
+- `gap_list`: targeted follow-up search가 필요한 cell.
+- `section_writer`: 구조화된 evidence를 바탕으로 한 section만 렌더링.
 
-The section writer idea is useful, but only if it receives structured section specs and evidence. Otherwise it just writes smaller reports.
+section writer 설계는 좋지만, structured section spec과 evidence를 같이 넘겨야 의미가 있다. 그렇지 않으면 section writer도 작은 보고서만 쓰게 된다.
 
-## 2. Explicit Schema Preservation Failure
+## 2. 명시적 Schema 보존 실패
 
-### Symptom
+### 증상
 
-The user gives an explicit output structure, but the final answer softens it into narrative.
+사용자가 명시적인 output structure를 줬는데, 최종 답변에서 그 구조가 narrative 안으로 흐려진다.
 
-Common signals:
+대표 signal:
 
 - `top 10`
-- `3-5 directions`
-- `2-3 companies`
-- `9 classes`
+- `3-5개 방향`
+- `2-3개 회사`
+- `9계층`
 - `2020-2050`
-- `compare each company by A/B/C/D`
+- `각 회사별 A/B/C/D 비교`
 
-### Representative Cases
+### 대표 케이스
 
-- `12`: Water-utility innovation top 10, economic benefits, China comparison, and 3-5 future directions.
-- `2`: Top 10 insurers plus future top 2-3 asset-rank candidates.
-- `1`: China's nine income/social classes plus middle-class characteristics, size, and wealth.
-- `51`: Japan elderly population from 2020 to 2050 plus industry consumption potential.
-- `15`: Quantum network research groups, publication venues, leaders, funding, projects, and top 10.
+- `12`: 물 기업 기술혁신 top 10, 경제효과, 중국 비교, 3-5개 미래 방향.
+- `2`: 보험사 top 10과 미래 자산순위 top 2-3 후보.
+- `1`: 중국 9계층과 중산층 특징, 규모, 재력.
+- `51`: 일본 고령자 2020-2050 인구와 산업별 소비 잠재력.
+- `15`: quantum network 연구그룹, publication venue, leader, funding, project, top 10.
 
-### Likely Root Cause
+### 추정 원인
 
-The explicit schema is real user intent and should be treated as part of the deliverable contract. The poor fix is to add a shallow final row-count gate. That is too local and too late.
+명시 구조는 실제 user intent이며 deliverable contract의 일부로 취급해야 한다. 다만 나쁜 해결책은 마지막에 얕은 row-count gate만 붙이는 것이다. 그것은 너무 국소적이고 너무 늦다.
 
-The broader issue is that explicit structure is not carried through the full research lifecycle. It should influence:
+더 큰 문제는 explicit structure가 전체 research lifecycle을 관통하지 않는다는 점이다. 이 구조는 다음 단계 전체에 영향을 줘야 한다:
 
 - planning,
-- search queries,
+- search query,
 - evidence storage,
-- section specs,
+- section spec,
 - writing,
 - final assembly.
 
-### Search-Quality Angle
+### 검색 품질 관점
 
-Search should be schema-aware. If the prompt asks for `top 10 companies x 6 dimensions`, search cannot stop at industry overview pages.
+검색도 schema-aware여야 한다. 사용자가 `top 10 companies x 6 dimensions`를 요구했는데 industry overview page만 보면 부족하다.
 
-Good sources include:
+좋은 source:
 
-- annual reports,
-- investor presentations,
+- annual report,
+- investor presentation,
 - official statistics,
-- filings,
-- ranking datasets,
-- market reports,
+- filing,
+- ranking dataset,
+- market report,
 - product docs,
-- primary institutional pages.
+- primary institutional page.
 
-Weak sources include:
+약한 source:
 
-- generic trend blogs,
-- one-off news articles,
-- unsourced summaries,
-- SEO comparison pages.
+- generic trend blog,
+- one-off news article,
+- unsourced summary,
+- SEO comparison page.
 
-### Fix Direction
+### 개선 방향
 
-Use `deliverable_contract` as a research object, not a final-output validator.
+`deliverable_contract`를 final-output validator가 아니라 research object로 사용한다.
 
-For each explicit structure:
+명시 구조마다:
 
-- create expected sections or tables,
-- track which parts are satisfied,
-- explain any missing or non-comparable data,
-- keep the structure visible in final rendering.
+- 필요한 section/table을 만들고,
+- 어떤 부분이 충족됐는지 추적하고,
+- 빠졌거나 비교 불가능한 data를 설명하고,
+- 최종 답변에서 구조가 보이게 유지한다.
 
-Do not force hallucinated completeness. Use explicit missingness:
+강제로 완전한 척하면 hallucination 위험이 커진다. 대신 missingness를 명시한다.
 
 - `not publicly disclosed`
 - `no comparable public data found`
 - `proxy used`
 - `source conflict`
 
-## 3. User Category Reinterpretation
+## 3. 사용자 Category 재해석
 
-### Symptom
+### 증상
 
-The model replaces the user's category system with its own more abstract framework.
+모델이 사용자의 category system을 유지하지 않고, 자기식의 더 추상적인 framework로 바꾼다.
 
-The answer may look smarter, but it moves away from the user's coordinate system.
+답변은 더 똑똑해 보일 수 있지만, 사용자가 물어본 좌표계에서 멀어진다.
 
-### Representative Cases
+### 대표 케이스
 
-- `39`: User asks for user profiles by game type. AIQ rewrites this into abstract player archetypes.
-- `91`: User asks for Saint Seiya armor classes, characters, powers, techniques, arcs, and fates. AIQ starts with canon scope and methodology.
-- `66`: User asks which Obsidian plugins replicate Notion view types. AIQ emphasizes architecture and query engines.
-- `70`: User asks for evolution from Servlets to Spring Boot. AIQ compresses intermediate generations such as JSP, Struts, and Spring MVC.
+- `39`: 사용자는 게임 타입별 user profile을 원했지만, AIQ는 추상적인 player archetype으로 재구성했다.
+- `91`: 사용자는 Saint Seiya의 갑옷 class, 캐릭터, power, technique, arc, fate를 원했지만, AIQ는 canon scope와 methodology로 시작했다.
+- `66`: 사용자는 Notion view type을 대체할 Obsidian plugin을 원했지만, AIQ는 architecture와 query engine을 강조했다.
+- `70`: 사용자는 Servlet에서 Spring Boot까지의 evolution을 원했지만, AIQ는 JSP, Struts, Spring MVC 같은 중간 세대를 압축했다.
 
-### Likely Root Cause
+### 추정 원인
 
-LLMs tend to synthesize and abstract. That is useful for insight, but harmful when the user's categories are the primary task structure.
+LLM은 synthesis와 abstraction으로 자연스럽게 수렴한다. 이것은 insight에는 도움이 되지만, 사용자의 category가 task structure 자체일 때는 해롭다.
 
-The user category is often not cosmetic. It encodes the user's mental model:
+사용자 category는 장식적 목차가 아니다. 많은 경우 사용자의 mental model이다.
 
-- game genres for game design,
-- plugin views for tool selection,
-- framework generations for software history,
-- factions and classes for fandom taxonomy.
+- 게임 설계자에게는 genre가 분석 좌표계다.
+- Obsidian 사용자는 view별 기능 충족 여부를 보고 싶다.
+- software history 질문에서는 framework 세대가 중요하다.
+- fandom taxonomy에서는 faction과 class가 coverage 기준이다.
 
-### Search-Quality Angle
+### 검색 품질 관점
 
-Search may follow the model's abstract framework instead of the user's categories. That creates high-level sources but weak category coverage.
+검색이 사용자 category가 아니라 모델의 추상 framework를 따라갈 수 있다. 그러면 고수준 source는 얻지만 category coverage가 약해진다.
 
-Example:
+예:
 
-- Bad: search for generic player motivation theory only.
-- Better: search for RPG users, FPS users, MOBA users, casual game users, strategy game users, and then synthesize motivations inside each category.
+- 나쁨: generic player motivation theory만 검색.
+- 좋음: RPG user, FPS user, MOBA user, casual game user, strategy game user를 각각 검색한 뒤 category 안에서 motivation을 종합.
 
-### Fix Direction
+### 개선 방향
 
-Use category preservation by default:
+category preservation by default.
 
-1. Treat user categories as the primary coordinate system.
-2. Add the model's analytical framework as a secondary layer.
-3. If categories are changed, explicitly justify the mapping.
-4. Include a mapping table when adding a new framework.
+1. 사용자 category를 primary coordinate system으로 둔다.
+2. 모델의 분석 framework는 secondary layer로 추가한다.
+3. category를 바꿀 경우 mapping rationale을 명시한다.
+4. 새 framework를 추가할 때 mapping table을 둔다.
 
-Rule:
+규칙:
 
-User category first. AIQ framework second.
+사용자 category first. AIQ framework second.
 
-## 4. Practical Detail Insufficiency
+## 4. 실무 Detail 부족
 
-### Symptom
+### 증상
 
-The answer explains concepts but does not reach the level needed for design, implementation, operation, manufacturing, or validation.
+답변이 개념은 설명하지만, 설계/구현/운영/제조/검증에 쓸 수 있는 수준까지 내려가지 못한다.
 
-Missing details often include:
+자주 빠지는 detail:
 
 - procedure,
 - configuration,
@@ -223,55 +223,55 @@ Missing details often include:
 - rollout plan,
 - experiment design.
 
-### Representative Cases
+### 대표 케이스
 
-- `65`: Agricultural 3D reconstruction and phenotyping with modern control theory.
-- `68`: Dynamic Kubernetes node-count adjustment.
-- `70`: Engineering evolution from Servlets to Spring Boot.
-- `86`: Hollow motor shaft manufacturing for NEVs.
+- `65`: modern control theory를 적용한 농업 3D reconstruction과 phenotyping.
+- `68`: Kubernetes node count 동적 조정.
+- `70`: Servlet에서 Spring Boot까지의 engineering evolution.
+- `86`: NEV hollow motor shaft 제조 기술.
 
-### Search-Quality Finding
+### 검색 품질 판단
 
-This category has mixed causes.
+이 유형은 원인이 섞여 있다.
 
 `65`:
 
-- Search quality: medium-high.
-- Sources included PMC, ScienceDirect, MDPI, Springer, IEEE, Frontiers.
-- Relevant material existed, but it was not converted into a concrete design report with calibration, validation, experiments, and metrics.
+- 검색 품질: 중상.
+- PMC, ScienceDirect, MDPI, Springer, IEEE, Frontiers 등이 나왔다.
+- 관련 재료는 있었지만 calibration, validation, experiment, metric을 포함한 구체적 design report로 변환하지 못했다.
 
 `68`:
 
-- Search quality: medium.
-- Relevant results existed, including KEDA, Datadog, Learnkube, StackOverflow, vendor blogs.
-- Primary source coverage was weaker than ideal. Kubernetes, Karpenter, Prometheus Adapter, KEDA, and cloud-provider docs should have been prioritized.
+- 검색 품질: 중간.
+- KEDA, Datadog, Learnkube, StackOverflow, vendor blog 등 관련 결과는 있었다.
+- 다만 primary source 비중이 약했다. Kubernetes, Karpenter, Prometheus Adapter, KEDA, cloud-provider docs를 더 우선해야 했다.
 
 `70`:
 
-- Search quality: low.
-- Results were heavy on LinkedIn, Medium, GeeksForGeeks, BMC blog, StackOverflow, and only some Spring official docs.
-- This is not strong enough for a deep framework-evolution answer.
+- 검색 품질: 낮음.
+- LinkedIn, Medium, GeeksForGeeks, BMC blog, StackOverflow 비중이 높고 Spring official docs는 일부였다.
+- 깊은 framework evolution 답변을 만들기에는 source quality가 약했다.
 
 `86`:
 
-- Search quality: medium-high.
-- Sources included ScienceDirect, Springer, SAE, ASME, MDPI, IEEE.
-- Useful materials existed, but operational process-chain detail such as NDT, tolerance, yield, and cost tradeoff was not fully extracted.
+- 검색 품질: 중상.
+- ScienceDirect, Springer, SAE, ASME, MDPI, IEEE 등이 나왔다.
+- 유용한 자료는 있었지만 NDT, tolerance, yield, cost tradeoff 같은 operational process-chain detail을 충분히 추출하지 못했다.
 
-### Likely Root Cause
+### 추정 원인
 
-The system retrieves topic-relevant material, then writes a conceptual report. It does not reliably transform evidence into a practical artifact.
+시스템은 topic-relevant material을 가져온 뒤 conceptual report를 쓴다. evidence를 practical artifact로 변환하는 과정이 약하다.
 
-For practical-detail tasks, search and writing need a use-case lens:
+practical-detail task에서는 검색과 작성 모두 use-case lens가 필요하다.
 
-- Can an operator use this?
-- Can an engineer implement this?
-- Can a researcher run the experiment?
-- Can a manufacturer compare process options?
+- operator가 쓸 수 있는가?
+- engineer가 구현할 수 있는가?
+- researcher가 실험을 재현할 수 있는가?
+- manufacturer가 공정 옵션을 비교할 수 있는가?
 
-### Fix Direction
+### 개선 방향
 
-Add task-depth routing:
+task-depth routing을 추가한다.
 
 - design blueprint,
 - implementation guide,
@@ -280,111 +280,111 @@ Add task-depth routing:
 - process-chain analysis,
 - migration guide.
 
-For each route, require the relevant artifact components:
+각 route에 필요한 artifact component를 명시한다.
 
-- components,
+- component,
 - workflow,
-- decision points,
-- configuration or parameters,
-- metrics,
-- failure modes,
+- decision point,
+- configuration 또는 parameter,
+- metric,
+- failure mode,
 - validation,
-- rollout or experiment plan.
+- rollout 또는 experiment plan.
 
-## 5. Corpus and Case-Study Breadth Insufficiency
+## 5. Corpus와 Case Study 폭 부족
 
-### Symptom
+### 증상
 
-The prompt needs a broad corpus of works, scholars, courses, cases, or studies. AIQ gives theory and context, but the case base is too narrow.
+프롬프트가 작품, 학자, 강의, 사례, 연구 corpus를 넓게 요구하는데, AIQ는 theory와 context는 제공하지만 case base가 좁다.
 
-### Representative Cases
+### 대표 케이스
 
 - `79`: MENA films with transgender themes.
-- `29`: Mainland Chinese ancient-literature scholars since the 1950s.
-- `23`: National first-prize teaching innovation or young-teacher competition courses.
-- `32`: Chinese historiography on 1937-1949.
-- `71`: Global K-12 education cases and frontline teacher perspective.
+- `29`: 1950년대 이후 중국 고대문학 연구자.
+- `23`: 전국 1등 교육혁신/청년교사 경진대회 강의.
+- `32`: 1937-1949 중국 역사학 연구.
+- `71`: 글로벌 K-12 education case와 현장 교사 관점.
 
-### Likely Root Cause
+### 추정 원인
 
-The system performs conceptual research before corpus discovery.
+시스템이 corpus discovery 전에 conceptual research를 먼저 한다.
 
-Bad workflow:
+나쁜 workflow:
 
-1. Search broad theory.
-2. Write context.
-3. Mention a few cases.
+1. broad theory를 검색한다.
+2. context를 작성한다.
+3. 몇 개 case를 언급한다.
 
-Needed workflow:
+필요한 workflow:
 
-1. Discover candidate corpus.
-2. Define inclusion/exclusion criteria.
-3. Cluster or rank cases.
-4. Select representative cases.
-5. Analyze case-by-case.
-6. Synthesize cross-case patterns.
+1. candidate corpus를 찾는다.
+2. inclusion/exclusion 기준을 정한다.
+3. case를 cluster 또는 ranking한다.
+4. 대표 case를 선정한다.
+5. case-by-case 분석을 한다.
+6. cross-case pattern을 종합한다.
 
-### Search-Quality Angle
+### 검색 품질 관점
 
-This category is highly search-sensitive.
+이 유형은 검색 품질에 특히 민감하다.
 
-Good search targets:
+좋은 검색 대상:
 
-- film festival pages,
-- academic bibliographies,
-- course award pages,
-- official competition results,
-- scholar profiles,
-- institutional CVs,
-- historiography bibliographies,
-- classroom case-study reports.
+- film festival page,
+- academic bibliography,
+- course award page,
+- official competition result,
+- scholar profile,
+- institutional CV,
+- historiography bibliography,
+- classroom case-study report.
 
-Weak search targets:
+약한 검색 대상:
 
-- generic trend summaries,
-- high-level theory essays,
-- encyclopedia pages,
-- unsourced lists.
+- generic trend summary,
+- high-level theory essay,
+- encyclopedia page,
+- unsourced list.
 
-### Fix Direction
+### 개선 방향
 
-Add a corpus-discovery phase:
+corpus-discovery phase를 추가한다.
 
-- gather more candidates than will be used,
-- keep source and selection reason,
-- preserve excluded cases with exclusion reasons when useful,
-- write case tables before cross-case synthesis.
+- 사용할 case보다 더 많은 candidate를 모은다.
+- source와 selection reason을 보존한다.
+- 필요하면 제외한 case와 exclusion reason도 남긴다.
+- cross-case synthesis 전에 case table을 먼저 작성한다.
 
-For paper-style prompts, include:
+paper-style prompt라면 다음 구조가 필요하다:
 
 - corpus map,
 - method,
 - case-study table,
-- deep dives,
+- deep dive,
 - cross-case synthesis.
 
-## 6. Quant and Data Density Insufficiency
+## 6. 정량 Data Density 부족
 
-### Symptom
+### 증상
 
-The answer talks about market size, growth, price, penetration, population, or financial strength, but lacks enough comparable numbers.
+답변이 시장 규모, 성장률, 가격, penetration, 인구, 재무 strength를 말하지만, 비교 가능한 숫자가 충분하지 않다.
 
-The output becomes qualitative where the prompt needs quantitative comparison.
+프롬프트는 정량 비교를 요구하는데 output은 정성 설명에 머문다.
 
-### Representative Cases
+### 대표 케이스
 
-- `2`: Global insurers: growth, dividends, ratings, assets, China potential.
-- `12`: Water-utility innovation: economic benefit scale and commercialization results.
-- `51`: Japan elderly population and industry consumption potential from 2020 to 2050.
-- `61`: Chub mackerel price dynamics by market and time.
-- `83`: POS hardware price ranges, installed base, and regional penetration.
-- `1`: Chinese class income, wealth, and population scale.
+- `2`: 글로벌 보험사 growth, dividend, rating, asset, China potential.
+- `12`: 물 기업 기술혁신의 economic benefit scale과 commercialization result.
+- `51`: 일본 고령자 인구와 2020-2050 산업별 소비 잠재력.
+- `61`: 고등어 가격 dynamics의 시장별/시계열 자료.
+- `83`: POS hardware price range, installed base, regional penetration.
+- `1`: 중국 계층별 income, wealth, population scale.
 
-### Likely Root Cause
+### 추정 원인
 
-The system searches for trends and summaries, not data-bearing sources. Even when numbers appear, final synthesis often turns them into qualitative claims.
+시스템이 data-bearing source보다 trend와 summary를 찾는다. 숫자가 검색 결과에 있어도 최종 synthesis에서 정성 표현으로 바뀐다.
 
-Examples of weak output:
+약한 output 예:
 
 - `strong growth`
 - `large potential`
@@ -392,68 +392,68 @@ Examples of weak output:
 - `significant volatility`
 - `large middle class`
 
-The expected output needs:
+기대 output에는 다음이 필요하다:
 
-- percentages,
-- counts,
+- percentage,
+- count,
 - currency,
 - CAGR,
-- time ranges,
-- source dates,
-- units,
-- comparable metrics.
+- time range,
+- source date,
+- unit,
+- comparable metric.
 
-### Search-Quality Angle
+### 검색 품질 관점
 
-Good sources:
+좋은 source:
 
-- annual reports,
-- investor presentations,
+- annual report,
+- investor presentation,
 - official statistics,
-- government datasets,
+- government dataset,
 - OECD, UN, World Bank, FAO,
-- industry datasets,
-- exchange filings,
+- industry dataset,
+- exchange filing,
 - price time series,
-- market-size forecast PDFs.
+- market-size forecast PDF.
 
-Weak sources:
+약한 source:
 
-- generic consulting summaries,
-- SEO trend blogs,
-- PR articles,
-- news articles with isolated numbers,
-- unsourced aggregator pages.
+- generic consulting summary,
+- SEO trend blog,
+- PR article,
+- isolated number만 있는 news article,
+- unsourced aggregator page.
 
-### Fix Direction
+### 개선 방향
 
-Add a data-acquisition phase:
+data-acquisition phase를 추가한다.
 
-1. Identify required metrics.
-2. Search for data-bearing sources.
-3. Store value, unit, source, date, geography, and confidence.
-4. Normalize units.
-5. Flag non-comparable values.
-6. Render tables before narrative.
+1. 필요한 metric을 식별한다.
+2. data-bearing source를 검색한다.
+3. value, unit, source, date, geography, confidence를 저장한다.
+4. 단위를 normalize한다.
+5. 비교 불가능한 값을 표시한다.
+6. narrative보다 table을 먼저 렌더링한다.
 
-Use explicit uncertainty instead of deleting weak data:
+불확실한 data는 삭제하지 말고 명시한다.
 
 - `not disclosed`
 - `proxy metric`
 - `source range`
 - `not directly comparable`
 
-## Cross-Cutting Architectural Takeaway
+## 공통 Architecture 결론
 
-The common issue is not simply answer length. The deeper issue is that the system often treats deep research as prose generation.
+공통 문제는 단순히 답변 길이가 아니다. 더 깊은 문제는 시스템이 deep research를 prose generation으로 처리하는 경향이다.
 
-For these low-score cases, the system should treat deep research as artifact construction:
+낮은 점수 케이스에서는 deep research를 artifact construction으로 다뤄야 한다.
 
-1. infer the deliverable contract,
-2. build structured research state,
-3. search to fill missing evidence,
-4. preserve user categories and required schema,
-5. render sections from evidence,
-6. assemble without compressing away the artifact.
+1. deliverable contract를 추론한다.
+2. structured research state를 만든다.
+3. missing evidence를 채우는 방향으로 검색한다.
+4. 사용자 category와 명시 schema를 보존한다.
+5. evidence에서 section을 렌더링한다.
+6. 최종 조립 과정에서 artifact를 압축해 없애지 않는다.
 
-The section-writer design is a good direction only when paired with structured evidence and section specs. Without those, section writers will still produce smaller narrative reports.
+section writer 설계는 좋은 방향이지만, structured evidence와 section spec이 같이 있어야 한다. 그렇지 않으면 section writer도 작은 narrative report를 생성할 뿐이다.
